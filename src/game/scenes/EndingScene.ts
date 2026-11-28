@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { CHRONICLE_THEME } from '../../ui/theme';
+import { AudioManager } from '../../systems/AudioManager';
 
 export class EndingScene extends Phaser.Scene {
   constructor() {
@@ -7,6 +8,7 @@ export class EndingScene extends Phaser.Scene {
   }
 
   create(): void {
+    AudioManager.forGame(this.game).playMusic(this, 'ending');
     const width = this.scale.width;
     const height = this.scale.height;
     this.cameras.main.setBackgroundColor('#09090d');
@@ -35,6 +37,9 @@ export class EndingScene extends Phaser.Scene {
     }).setOrigin(0.5).setInteractive({ useHandCursor: true });
     menu.on('pointerover', () => menu.setColor('#e5cc91'));
     menu.on('pointerout', () => menu.setColor('#e8dfce'));
-    menu.on('pointerdown', () => this.scene.start('MainMenu'));
+    menu.on('pointerdown', () => {
+      AudioManager.forGame(this.game).playSfx(this, 'ui');
+      this.scene.start('MainMenu');
+    });
   }
 }

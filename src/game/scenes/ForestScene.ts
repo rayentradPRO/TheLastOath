@@ -26,6 +26,7 @@ import { MobileControls } from '../../ui/MobileControls';
 import { PauseMenu } from '../../ui/PauseMenu';
 import { QuestJournal } from '../../ui/QuestJournal';
 import { QuestTracker } from '../../ui/QuestTracker';
+import { AudioManager } from '../../systems/AudioManager';
 
 const WORLD_WIDTH = MAP_COLUMNS * TILE_SIZE;
 const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE;
@@ -55,6 +56,7 @@ export class ForestScene extends Phaser.Scene {
   private readonly inventory = new Set<string>();
   private readonly worldObjects: InteractiveObject[] = [];
   private lastSaveTime = 0;
+  private lastFootstepTime = 0;
   private transitionStarted = false;
   private chapelSolved = false;
   private queenRescued = false;
@@ -70,6 +72,7 @@ export class ForestScene extends Phaser.Scene {
     this.continueSave = data?.continueSave;
     this.chapterIntro = data?.chapterIntro ?? false;
     this.lastSaveTime = 0;
+    this.lastFootstepTime = 0;
     this.transitionStarted = false;
     this.queenRescued = Boolean(
       data?.continueSave?.completedObjectives.includes('rescue-queen-aicha'),
@@ -96,6 +99,7 @@ export class ForestScene extends Phaser.Scene {
   }
 
   create(): void {
+    AudioManager.forGame(this.game).playMusic(this, 'forest');
     this.drawForest();
     this.createCharacters();
     if (this.continueSave?.player) {
@@ -165,6 +169,10 @@ export class ForestScene extends Phaser.Scene {
     const velocity = new Phaser.Math.Vector2(velocityX, velocityY);
     if (velocity.length() > 0) velocity.normalize().scale(this.speed);
     this.knight.setMovement(velocity.x, velocity.y);
+    if (this.knight.isMoving && time - this.lastFootstepTime > 360) {
+      this.lastFootstepTime = time;
+      AudioManager.forGame(this.game).playSfx(this, 'step');
+    }
     this.knight.setDepth(this.knight.y + 2);
     this.updateQueenCompanion();
 
@@ -399,6 +407,7 @@ export class ForestScene extends Phaser.Scene {
     }
     const dialogue = getDialogue(id);
     if (!dialogue) return;
+    AudioManager.forGame(this.game).playSfx(this, 'interact');
     this.dialogueManager.start(dialogue, () => {
       if (id === 'forest-traveler') {
         this.questManager.completeObjective('help-forest-traveler');
@@ -432,6 +441,7 @@ export class ForestScene extends Phaser.Scene {
 
   private startQueenRescueDialogue(): void {
     if (this.queenRescued) return;
+    AudioManager.forGame(this.game).playSfx(this, 'interact');
     this.questManager.completeObjective('find-queen-aicha');
     const dialogue = getDialogue(
       this.chapelSolved ? 'queen-rescue' : 'queen-ward-blocked',
@@ -441,6 +451,7 @@ export class ForestScene extends Phaser.Scene {
     this.dialogueManager.start(dialogue, () => {
       if (!this.chapelSolved) return;
       this.queenRescued = true;
+      AudioManager.forGame(this.game).playSfx(this, 'rescue');
       this.queen.clearTint().setAlpha(1);
       this.queen.setPosition(this.knight.x - 30, this.knight.y);
       const body = this.queen.body as Phaser.Physics.Arcade.Body | undefined;
@@ -457,6 +468,7 @@ export class ForestScene extends Phaser.Scene {
   }
 
   private startChapelPuzzle(): void {
+    AudioManager.forGame(this.game).playSfx(this, 'interact');
     if (this.chapelSolved) {
       const solved: DialogueSequence = {
         lines: [{
@@ -472,6 +484,7 @@ export class ForestScene extends Phaser.Scene {
 
     const correctChoice = (): void => {
       this.chapelSolved = true;
+      AudioManager.forGame(this.game).playSfx(this, 'puzzle');
       this.queen.clearTint().setAlpha(1);
       this.queenWard?.destroy();
       this.queenWard = undefined;
@@ -522,6 +535,7 @@ export class ForestScene extends Phaser.Scene {
   }
 
   private collectItem(item: string, objective: string, targetId: string): void {
+    AudioManager.forGame(this.game).playSfx(this, 'collect');
     this.inventory.add(item);
     this.removeInteractionTarget(targetId);
     this.questManager.completeObjective(objective);

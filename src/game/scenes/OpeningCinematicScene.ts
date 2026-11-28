@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { CHRONICLE_THEME } from '../../ui/theme';
+import { AudioManager } from '../../systems/AudioManager';
 
 interface StorySlide {
   badge: string;
@@ -79,6 +80,7 @@ export class OpeningCinematicScene extends Phaser.Scene {
   }
 
   create(): void {
+    AudioManager.forGame(this.game).playMusic(this, 'opening');
     this.page = 0;
     this.lock = false;
     this.embers = [];

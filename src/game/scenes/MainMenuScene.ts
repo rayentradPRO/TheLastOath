@@ -1,19 +1,28 @@
 import Phaser from 'phaser';
 import { CHRONICLE_THEME, drawRoyalCrest } from '../../ui/theme';
 import { SaveManager } from '../../systems/SaveManager';
+import { AudioManager } from '../../systems/AudioManager';
 
 export class MainMenuScene extends Phaser.Scene {
   private embers: Phaser.GameObjects.Arc[] = [];
   private settingsOverlay?: Phaser.GameObjects.Container;
   private escHandler?: (event: KeyboardEvent) => void;
+  private audioManager!: AudioManager;
 
   constructor() {
     super('MainMenu');
   }
 
+  preload(): void {
+    AudioManager.preload(this);
+  }
+
   create(): void {
     this.embers = [];
     this.settingsOverlay = undefined;
+    this.audioManager = AudioManager.forGame(this.game);
+    this.audioManager.playMusic(this, 'menu');
+    this.input.once('pointerdown', () => this.audioManager.unlock(this));
 
     const width = this.scale.width;
     const height = this.scale.height;
@@ -136,6 +145,7 @@ export class MainMenuScene extends Phaser.Scene {
 
     const handleEnter = (): void => {
       if (this.settingsOverlay) return;
+      this.audioManager.playSfx(this, 'ui');
       const existing = SaveManager.load();
       if (existing) {
         this.scene.start(existing.scene, { continueSave: existing });
@@ -254,6 +264,7 @@ export class MainMenuScene extends Phaser.Scene {
     });
 
     container.on('pointerdown', () => {
+      this.audioManager.playSfx(this, 'ui');
       this.tweens.add({
         targets: container,
         scaleX: 0.98,
@@ -273,7 +284,8 @@ export class MainMenuScene extends Phaser.Scene {
     const width = this.scale.width;
     const height = this.scale.height;
     const panelW = Math.min(400, width - 36);
-    const panelH = 248;
+    const panelH = Math.min(318, Math.max(278, height - 32));
+    const audio = this.audioManager;
 
     const overlay = this.add.container(0, 0).setDepth(20);
 
@@ -303,24 +315,131 @@ export class MainMenuScene extends Phaser.Scene {
     const info = this.add
       .text(
         0,
-        -8,
-        'Move: WASD / ZQSD / Arrows / Touch\nInteract: E / Touch Action   ·   Journal: J   ·   Pause: P / Esc\nAudio: Configured in Soundtrack data',
+        -panelH / 2 + 58,
+        'Music and effects use local assets when configured, with original synthesized fallback audio.',
         {
           fontFamily: CHRONICLE_THEME.bodyFont,
-          fontSize: '12px',
+          fontSize: '11px',
           align: 'center',
           color: '#dcd0b8',
-          lineSpacing: 7,
-          wordWrap: { width: panelW - 36 },
+          lineSpacing: 4,
+          wordWrap: { width: panelW - 48 },
         },
       )
       .setOrigin(0.5);
+
+    const controls: Phaser.GameObjects.GameObject[] = [art, title, info];
+    const settingButton = (
+      x: number,
+      y: number,
+      text: string,
+      action: () => void,
+      width = 30,
+    ): Phaser.GameObjects.Text => {
+      const button = this.add.text(x, y, text, {
+        fontFamily: CHRONICLE_THEME.titleFont,
+        fontSize: '16px',
+        color: '#e8dfce',
+        backgroundColor: '#29202a',
+        padding: { x: 8, y: 4 },
+        align: 'center',
+        fixedWidth: width,
+      }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+      button.on('pointerover', () => button.setColor('#f0d28c'));
+      button.on('pointerout', () => button.setColor('#e8dfce'));
+      button.on('pointerdown', () => {
+        audio.playSfx(this, 'ui');
+        action();
+      });
+      controls.push(button);
+      return button;
+    };
+
+    const addVolumeRow = (
+      label: string,
+      y: number,
+      getValue: () => number,
+      setValue: (value: number) => void,
+    ): void => {
+      const narrow = panelW < 360;
+      const left = this.add.text(
+        narrow ? 0 : -panelW / 2 + 28,
+        narrow ? y - 22 : y,
+        label,
+        {
+          fontFamily: CHRONICLE_THEME.titleFont,
+          fontSize: '12px',
+          color: '#e5cc91',
+        },
+      ).setOrigin(narrow ? 0.5 : 0, 0.5);
+      const meter = this.add.graphics();
+      const valueText = this.add.text(narrow ? panelW / 2 - 22 : panelW / 2 - 28, y, '', {
+        fontFamily: CHRONICLE_THEME.bodyFont,
+        fontSize: '11px',
+        color: '#dcd0b8',
+      }).setOrigin(1, 0.5);
+      const minusX = narrow ? -67 : panelW / 2 - 210;
+      const meterX = minusX + 25;
+      const meterWidth = narrow ? 68 : 75;
+      const plusX = meterX + meterWidth + 20;
+      settingButton(minusX, y, '−', () => {
+        setValue(getValue() - 0.1);
+        render();
+      });
+      settingButton(plusX, y, '+', () => {
+        setValue(getValue() + 0.1);
+        render();
+      });
+      controls.push(left, meter, valueText);
+      const render = (): void => {
+        const value = getValue();
+        valueText.setText(`${Math.round(value * 100)}%`);
+        meter.clear();
+        meter.fillStyle(0x514550, 0.9).fillRoundedRect(meterX, y - 3, meterWidth, 6, 3);
+        if (value > 0) {
+          meter.fillStyle(0xb88f4a, 1)
+            .fillRoundedRect(meterX, y - 3, meterWidth * value, 6, 3);
+        }
+      };
+      render();
+    };
+
+    const musicY = -panelH / 2 + 112;
+    const sfxY = musicY + 48;
+    addVolumeRow(
+      'MUSIC',
+      musicY,
+      () => audio.getSettings().musicVolume,
+      (value) => audio.setMusicVolume(value),
+    );
+    addVolumeRow(
+      'SOUND FX',
+      sfxY,
+      () => audio.getSettings().sfxVolume,
+      (value) => audio.setSfxVolume(value),
+    );
+
+    const muteLabel = this.add.text(-panelW / 2 + 28, sfxY + 48, 'AUDIO', {
+      fontFamily: CHRONICLE_THEME.titleFont,
+      fontSize: '12px',
+      color: '#e5cc91',
+    }).setOrigin(0, 0.5);
+    const muteButton = settingButton(panelW / 2 - 76, sfxY + 48, '', () => {
+      audio.toggleMute();
+      renderMute();
+    }, 86);
+    const renderMute = (): void => {
+      muteButton.setText(audio.getSettings().muted ? 'MUTED' : 'ON');
+    };
+    controls.push(muteLabel);
+    renderMute();
 
     const closeBtn = this.makeMenuButton(0, panelH / 2 - 36, 'CLOSE', true, () => {
       this.closeSettings();
     });
 
-    modal.add([art, title, info, closeBtn]);
+    controls.push(closeBtn);
+    modal.add(controls);
     overlay.add([blocker, modal]);
     this.settingsOverlay = overlay;
   }

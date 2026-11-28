@@ -24,6 +24,7 @@ import { MobileControls } from '../../ui/MobileControls';
 import { SaveManager, type GameSave } from '../../systems/SaveManager';
 import { QueenSprite } from '../../entities/QueenSprite';
 import { forestSpawns } from '../maps/forest';
+import { AudioManager } from '../../systems/AudioManager';
 
 const WORLD_WIDTH = MAP_COLUMNS * TILE_SIZE;
 const WORLD_HEIGHT = MAP_ROWS * TILE_SIZE;
@@ -48,6 +49,7 @@ export class CastleScene extends Phaser.Scene {
   private torches: TorchLight[] = [];
   private continueSave?: GameSave;
   private lastSaveTime = 0;
+  private lastFootstepTime = 0;
   private transitionStarted = false;
   private readonly speed = 155;
 
@@ -59,6 +61,7 @@ export class CastleScene extends Phaser.Scene {
     this.continueSave = data?.continueSave;
     this.lastSaveTime = 0;
     this.transitionStarted = false;
+    this.lastFootstepTime = 0;
     this.torches = [];
   }
 
@@ -75,6 +78,7 @@ export class CastleScene extends Phaser.Scene {
   }
 
   create(): void {
+    AudioManager.forGame(this.game).playMusic(this, 'castle');
     this.createQueen();
     this.drawCastle();
 
@@ -148,6 +152,10 @@ export class CastleScene extends Phaser.Scene {
     const velocity = new Phaser.Math.Vector2(velocityX, velocityY);
     if (velocity.length() > 0) velocity.normalize().scale(this.speed);
     this.queen.setMovement(velocity.x, velocity.y);
+    if (this.queen.isMoving && time - this.lastFootstepTime > 360) {
+      this.lastFootstepTime = time;
+      AudioManager.forGame(this.game).playSfx(this, 'step');
+    }
 
     if (
       this.queen.x >= 6 * TILE_SIZE &&
@@ -200,6 +208,7 @@ export class CastleScene extends Phaser.Scene {
       (id) => {
         const dialogue = getDialogue(id);
         if (!dialogue) return;
+        AudioManager.forGame(this.game).playSfx(this, 'interact');
         this.dialogueManager.start(dialogue, () => {
           if (id === 'ancient-letter') this.questManager.completeObjective('read-letter');
           if (id === 'knight') {

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { DialogueChoice, DialogueSequence } from '../data/dialogues';
 import { DialogueBox } from '../ui/DialogueBox';
+import { AudioManager } from './AudioManager';
 
 export class DialogueManager {
   private sequence?: DialogueSequence;
@@ -9,7 +10,7 @@ export class DialogueManager {
   private choiceIndex = 0;
   private choosing = false;
 
-  constructor(scene: Phaser.Scene, private readonly box: DialogueBox) {
+  constructor(private readonly scene: Phaser.Scene, private readonly box: DialogueBox) {
     scene.input.keyboard!.on('keydown', this.handleKeyDown, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       scene.input.keyboard!.off('keydown', this.handleKeyDown, this);
@@ -49,6 +50,7 @@ export class DialogueManager {
       return;
     }
 
+    AudioManager.forGame(this.scene.game).playSfx(this.scene, 'dialogue');
     this.lineIndex += 1;
     if (this.lineIndex < (this.sequence?.lines.length ?? 0)) {
       this.showCurrentLine();

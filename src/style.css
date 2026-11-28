@@ -1,0 +1,38 @@
+:root {
+  color: #e8dfce;
+  background: #171319;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --chronicle-charcoal: #17171b;
+  --chronicle-burgundy: #391b25;
+  --chronicle-parchment: #cbb88f;
+  --chronicle-gold: #b79a60;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#game {
+  width: 100%;
+  height: 100%;
+  min-width: 320px;
+  min-height: 240px;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background:
+    radial-gradient(ellipse at center, #292027 0%, #171319 74%),
+    #171319;
+}
+
+canvas {
+  display: block;
+  image-rendering: pixelated;
+  outline: none;
+}

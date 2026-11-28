@@ -24,6 +24,7 @@ import { DialogueBox } from '../../ui/DialogueBox';
 import { InteractionPrompt } from '../../ui/InteractionPrompt';
 import { MobileControls } from '../../ui/MobileControls';
 import { PauseMenu } from '../../ui/PauseMenu';
+import { HudControlsBar } from '../../ui/HudControlsBar';
 import { QuestJournal } from '../../ui/QuestJournal';
 import { QuestTracker } from '../../ui/QuestTracker';
 import { AudioManager } from '../../systems/AudioManager';
@@ -36,6 +37,7 @@ type ForestObjectId =
   | 'forest-map-south'
   | 'forest-map-ruins'
   | 'forest-traveler'
+  | 'traveler-pack'
   | 'chapel-inscription'
   | 'chapel-puzzle'
   | 'rayen-secret-letter';
@@ -52,6 +54,7 @@ export class ForestScene extends Phaser.Scene {
   private questJournal!: QuestJournal;
   private pauseMenu!: PauseMenu;
   private mobileControls!: MobileControls;
+  private hudControlsBar!: HudControlsBar;
   private continueSave?: GameSave;
   private readonly inventory = new Set<string>();
   private readonly worldObjects: InteractiveObject[] = [];
@@ -59,6 +62,8 @@ export class ForestScene extends Phaser.Scene {
   private lastFootstepTime = 0;
   private transitionStarted = false;
   private chapelSolved = false;
+  private chapelInscriptionRead = false;
+  private travelerMet = false;
   private queenRescued = false;
   private chapterIntro = false;
   private exitDialogueStarted = false;
@@ -81,6 +86,12 @@ export class ForestScene extends Phaser.Scene {
       data?.continueSave?.completedObjectives.includes('escort-queen-to-safety'),
     );
     this.chapelSolved = Boolean(data?.continueSave?.puzzles['forest-chapel']);
+    this.chapelInscriptionRead = Boolean(
+      data?.continueSave?.puzzles['chapel-inscription-read'],
+    );
+    this.travelerMet = Boolean(
+      data?.continueSave?.puzzles['forest-traveler-met'],
+    );
     this.inventory.clear();
     for (const id of data?.continueSave?.inventory ?? []) this.inventory.add(id);
     this.worldObjects.length = 0;
@@ -96,6 +107,11 @@ export class ForestScene extends Phaser.Scene {
       frameHeight: 192,
     });
     this.load.image('portrait-letter', 'assets/portraits/letter.png');
+    this.load.image('portrait-commander', 'assets/images/menu/thetraitor.jpg');
+    this.load.image('portrait-traveler', 'assets/images/menu/theForestTraveler.jpg');
+    this.load.spritesheet('portrait-royal-guard', 'assets/portraits/portrait-royal-guard.png', { frameWidth: 160, frameHeight: 192 });
+    this.load.spritesheet('portrait-guardian', 'assets/portraits/portrait-guardian.png', { frameWidth: 160, frameHeight: 192 });
+    this.load.spritesheet('portrait-object', 'assets/portraits/portrait-object.png', { frameWidth: 160, frameHeight: 192 });
   }
 
   create(): void {
@@ -121,6 +137,17 @@ export class ForestScene extends Phaser.Scene {
     new ChapterHeader(this, 2);
     this.pauseMenu = new PauseMenu(this);
     this.mobileControls = new MobileControls(this);
+    this.hudControlsBar = new HudControlsBar(this, {
+      onJournal: () => {
+        if (this.dialogueManager.isActive || this.pauseMenu.isOpen) return;
+        this.questJournal.toggle();
+      },
+      onPause: () => {
+        if (this.dialogueManager.isActive || this.questJournal.isOpen) return;
+        this.pauseMenu.toggle();
+      },
+    });
+    this.cameras.main.fadeIn(350, 8, 8, 12);
     this.cursors = this.input.keyboard!.createCursorKeys();
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,Z,Q') as typeof this.keys;
     this.input.keyboard!.on('keydown', this.handleJournalKey, this);
@@ -145,6 +172,7 @@ export class ForestScene extends Phaser.Scene {
       this.questJournal.isOpen ||
       this.pauseMenu.isOpen;
     this.mobileControls.setEnabled(!inputLocked);
+    this.hudControlsBar.setVisible(!inputLocked && !this.transitionStarted);
 
     if (inputLocked || this.transitionStarted) {
       this.knight.stop();
@@ -169,9 +197,12 @@ export class ForestScene extends Phaser.Scene {
     const velocity = new Phaser.Math.Vector2(velocityX, velocityY);
     if (velocity.length() > 0) velocity.normalize().scale(this.speed);
     this.knight.setMovement(velocity.x, velocity.y);
-    if (this.knight.isMoving && time - this.lastFootstepTime > 360) {
-      this.lastFootstepTime = time;
-      AudioManager.forGame(this.game).playSfx(this, 'step');
+    if (this.knight.isMoving) {
+      this.hudControlsBar.notifyPlayerMoved();
+      if (time - this.lastFootstepTime > 360) {
+        this.lastFootstepTime = time;
+        AudioManager.forGame(this.game).playSfx(this, 'step');
+      }
     }
     this.knight.setDepth(this.knight.y + 2);
     this.updateQueenCompanion();
@@ -237,7 +268,7 @@ export class ForestScene extends Phaser.Scene {
 
   private createSystems(): void {
     this.questManager = new QuestManager([secondQuest]);
-    this.questJournal = new QuestJournal(this, this.questManager);
+    this.questJournal = new QuestJournal(this, this.questManager, 2);
     new QuestTracker(this, this.questManager);
     this.dialogueManager = new DialogueManager(this, new DialogueBox(this));
     this.interactionManager = new InteractionManager(
@@ -360,7 +391,7 @@ export class ForestScene extends Phaser.Scene {
       },
       {
         id: 'rayen-secret-letter',
-        label: 'Read Rayen’s secret letter',
+        label: 'Read Rayenâ€™s secret letter',
         dialogueId: 'rayen-secret-letter',
         x: forestMapItems.secretLetter.x,
         y: forestMapItems.secretLetter.y,
@@ -372,6 +403,7 @@ export class ForestScene extends Phaser.Scene {
 
     const completed = new Set(this.continueSave?.completedObjectives ?? []);
     for (const definition of definitions) {
+      if (definition.id === 'chapel-inscription' && this.chapelInscriptionRead) continue;
       if (definition.item && this.inventory.has(definition.item)) continue;
       if (
         definition.objective &&
@@ -398,6 +430,7 @@ export class ForestScene extends Phaser.Scene {
         activate: () => object.activate(),
       });
     }
+    if (this.travelerMet) this.registerTravelerPack();
   }
 
   private startInteractionDialogue(id: ForestObjectId): void {
@@ -405,13 +438,32 @@ export class ForestScene extends Phaser.Scene {
       this.startChapelPuzzle();
       return;
     }
-    const dialogue = getDialogue(id);
+    if (id === 'traveler-pack') {
+      this.collectTravelerPack();
+      return;
+    }
+    const dialogueId =
+      id === 'forest-traveler' && this.inventory.has('forest-traveler-pack')
+        ? 'forest-traveler-return'
+        : id;
+    const dialogue = getDialogue(dialogueId);
     if (!dialogue) return;
     AudioManager.forGame(this.game).playSfx(this, 'interact');
     this.dialogueManager.start(dialogue, () => {
       if (id === 'forest-traveler') {
-        this.questManager.completeObjective('help-forest-traveler');
+        if (this.inventory.has('forest-traveler-pack')) {
+          this.questManager.completeObjective('help-forest-traveler');
+          this.removeInteractionTarget(id);
+        } else if (!this.travelerMet) {
+          this.travelerMet = true;
+          this.registerTravelerPack();
+          this.persistSave(this.questManager.getSnapshot()?.completedObjectives ?? []);
+        }
+      }
+      if (id === 'chapel-inscription') {
+        this.chapelInscriptionRead = true;
         this.removeInteractionTarget(id);
+        this.persistSave(this.questManager.getSnapshot()?.completedObjectives ?? []);
       }
       if (id === 'rayen-secret-letter') {
         this.collectItem('rayen-secret-letter', 'find-rayen-letter', id);
@@ -425,6 +477,47 @@ export class ForestScene extends Phaser.Scene {
       if (id === 'forest-map-ruins') {
         this.collectItem('forest-map-piece-ruins', 'map-piece-ruins', id);
       }
+    });
+  }
+
+  private registerTravelerPack(): void {
+    if (
+      !this.travelerMet ||
+      this.inventory.has('forest-traveler-pack') ||
+      this.questManager.getSnapshot()?.completedObjectives.includes('help-forest-traveler')
+    ) {
+      return;
+    }
+    const id = 'traveler-pack';
+    const x = forestSpawns.traveler.x + 52;
+    const y = forestSpawns.traveler.y;
+    const object = new InteractiveObject(this, {
+      id,
+      label: 'Recover the Travelerâ€™s lost pack',
+      dialogueId: id,
+      x,
+      y,
+      kind: 'chest',
+    });
+    this.worldObjects.push(object);
+    this.interactionManager.register({
+      id,
+      label: object.label,
+      x,
+      y,
+      range: object.range,
+      activate: () => object.activate(),
+    });
+  }
+
+  private collectTravelerPack(): void {
+    const dialogue = getDialogue('traveler-pack');
+    if (!dialogue) return;
+    this.dialogueManager.start(dialogue, () => {
+      AudioManager.forGame(this.game).playSfx(this, 'collect');
+      this.inventory.add('forest-traveler-pack');
+      this.removeInteractionTarget('traveler-pack');
+      this.persistSave(this.questManager.getSnapshot()?.completedObjectives ?? []);
     });
   }
 
@@ -469,6 +562,18 @@ export class ForestScene extends Phaser.Scene {
 
   private startChapelPuzzle(): void {
     AudioManager.forGame(this.game).playSfx(this, 'interact');
+    if (!this.chapelInscriptionRead) {
+      const readInscription: DialogueSequence = {
+        lines: [{
+          speaker: 'Knight Rayen',
+          portrait: 'knight',
+          expression: 'serious',
+          text: 'The altarâ€™s symbols are dormant. I should read the inscription beside it before choosing their order.',
+        }],
+      };
+      this.dialogueManager.start(readInscription);
+      return;
+    }
     if (this.chapelSolved) {
       const solved: DialogueSequence = {
         lines: [{
@@ -500,7 +605,7 @@ export class ForestScene extends Phaser.Scene {
       }],
       choices: [
         {
-          label: 'Moon → Thorn → Stag',
+          label: 'Moon â†’ Thorn â†’ Stag',
           onSelect: correctChoice,
           lines: [{
             speaker: 'Knight Rayen',
@@ -510,7 +615,7 @@ export class ForestScene extends Phaser.Scene {
           }],
         },
         {
-          label: 'Stag → Moon → Thorn',
+          label: 'Stag â†’ Moon â†’ Thorn',
           lines: [{
             speaker: 'Knight Rayen',
             portrait: 'knight',
@@ -519,7 +624,7 @@ export class ForestScene extends Phaser.Scene {
           }],
         },
         {
-          label: 'Thorn → Stag → Moon',
+          label: 'Thorn â†’ Stag â†’ Moon',
           lines: [{
             speaker: 'Knight Rayen',
             portrait: 'knight',
@@ -592,21 +697,21 @@ export class ForestScene extends Phaser.Scene {
     this.transitionStarted = true;
     const save: GameSave = {
       version: 1,
-      chapter: 2,
-      scene: 'Forest',
+      chapter: 3,
+      scene: 'Chapter3Scene',
       playerCharacter: 'knight',
-      player: { x: this.knight.x, y: this.knight.y },
-      completedObjectives: this.questManager.getSnapshot()?.completedObjectives ?? [],
+      player: { x: 640, y: 790 },
+      completedObjectives: [],
       inventory: [...this.inventory],
-      puzzles: { 'forest-chapel': this.chapelSolved },
+      puzzles: this.getPuzzleState(),
       updatedAt: Date.now(),
     };
     SaveManager.save(save);
     this.scene.start('ChapterTransition', {
       chapter: 3,
       title: 'The City of Traitors',
-      location: 'The Occupied Capital',
-      targetScene: 'MainMenu',
+      location: 'Aurelion, the Occupied Capital',
+      targetScene: 'Chapter3Scene',
     });
   }
 
@@ -620,9 +725,17 @@ export class ForestScene extends Phaser.Scene {
       player: { x: this.knight.x, y: this.knight.y },
       completedObjectives,
       inventory: [...this.inventory],
-      puzzles: { 'forest-chapel': this.chapelSolved },
+      puzzles: this.getPuzzleState(),
       updatedAt: Date.now(),
     });
+  }
+
+  private getPuzzleState(): Record<string, boolean> {
+    return {
+      'forest-chapel': this.chapelSolved,
+      'chapel-inscription-read': this.chapelInscriptionRead,
+      'forest-traveler-met': this.travelerMet,
+    };
   }
 
   private handleJournalKey(event: KeyboardEvent): void {
@@ -635,6 +748,7 @@ export class ForestScene extends Phaser.Scene {
   private handlePauseKey(event: KeyboardEvent): void {
     if (event.key.toLowerCase() !== 'p' && event.key !== 'Escape') return;
     if (event.repeat || this.dialogueManager?.isActive || this.questJournal?.isOpen) return;
+    if (event.key.toLowerCase() === 'p' && this.pauseMenu.hasModalOpen) return;
     this.pauseMenu.toggle();
   }
 

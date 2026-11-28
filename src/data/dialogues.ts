@@ -164,7 +164,31 @@ const dialogues: Record<string, DialogueSequence> = {
         speaker: 'Knight Rayen',
         portrait: 'knight',
         expression: 'neutral',
-        text: 'I will help you. Queen Aicha is missing, and I need every clue you can offer.',
+        text: 'I will find it. Queen Aicha is missing, and I need every clue you can offer.',
+      },
+    ],
+  },
+  'traveler-pack': {
+    lines: [{
+      speaker: 'Knight Rayen',
+      portrait: 'knight',
+      expression: 'surprised',
+      text: 'The traveler’s pack. I should return it to its owner.',
+    }],
+  },
+  'forest-traveler-return': {
+    lines: [
+      {
+        speaker: 'Knight Rayen',
+        portrait: 'knight',
+        expression: 'neutral',
+        text: 'I found your pack. Here it is.',
+      },
+      {
+        speaker: 'The Forest Traveler',
+        portrait: 'traveler',
+        expression: 'happy',
+        text: 'You have my thanks. Take the old survey fragments; they will lead you to the Sunken Chapel.',
       },
     ],
   },

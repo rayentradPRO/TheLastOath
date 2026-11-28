@@ -3,9 +3,11 @@ import {
   CastleScene,
   MainMenuScene,
   OpeningCinematicScene,
+  ChapterBridgeScene,
   ChapterTransitionScene,
   EndingScene,
   ForestScene,
+  Chapter3Scene,
 } from './scenes';
 
 export const gameConfig: Phaser.Types.Core.GameConfig = {
@@ -30,6 +32,8 @@ export const gameConfig: Phaser.Types.Core.GameConfig = {
     OpeningCinematicScene,
     CastleScene,
     ForestScene,
+    Chapter3Scene,
+    ChapterBridgeScene,
     ChapterTransitionScene,
     EndingScene,
   ],

@@ -37,7 +37,7 @@ export class QuestTracker {
       fontFamily: CHRONICLE_THEME.bodyFont,
       fontSize: '12px',
       color: '#d2c7b1',
-      lineSpacing: 1,
+      lineSpacing: 2,
       wordWrap: { width: 180 },
     });
     this.progress = scene.add.text(0, 0, '', {
@@ -74,8 +74,7 @@ export class QuestTracker {
       return;
     }
 
-    const width = Math.max(220, Math.min(286, this.scene.scale.width - 32));
-    const height = 88;
+    const width = Math.max(220, Math.min(288, this.scene.scale.width - 32));
     const compact = this.scene.scale.width < 620;
     const x = Math.max(16, this.scene.scale.width - width - 16);
     const y = compact ? 68 : 14;
@@ -85,18 +84,6 @@ export class QuestTracker {
       (item) => !this.snapshot?.completedObjectives.includes(item.id),
     );
 
-    this.root.setPosition(x, y).setVisible(true);
-    drawChronicleFrame(
-      this.background,
-      0,
-      0,
-      width,
-      height,
-      CHRONICLE_THEME.colors.charcoal,
-      0.94,
-    );
-    this.seal.clear();
-    drawRoyalTrackerSeal(this.seal);
     this.heading.setPosition(50, 9);
     this.title.setPosition(50, 22)
       .setFontSize(width < 250 ? '13px' : '15px')
@@ -111,9 +98,25 @@ export class QuestTracker {
           ? 'The oath is fulfilled.'
           : currentObjective?.title ?? 'Awaiting the next command.',
       );
+
+    const height = Math.max(88, Math.ceil(43 + this.objective.height + 22));
+
+    this.root.setPosition(x, y).setVisible(true);
+    drawChronicleFrame(
+      this.background,
+      0,
+      0,
+      width,
+      height,
+      CHRONICLE_THEME.colors.charcoal,
+      0.94,
+    );
+    this.seal.clear();
+    drawRoyalTrackerSeal(this.seal);
+
     this.bar.clear();
     const barX = 50;
-    const barY = 76;
+    const barY = height - 12;
     const barWidth = width - 64;
     this.bar.fillStyle(0x75634a, 0.8).fillRect(barX, barY, barWidth, 2);
     if (total > 0) {

@@ -6,11 +6,22 @@ import { AudioManager } from './AudioManager';
 export class DialogueManager {
   private sequence?: DialogueSequence;
   private completion?: () => void;
+  private cancellation?: () => void;
   private lineIndex = 0;
   private choiceIndex = 0;
   private choosing = false;
 
   constructor(private readonly scene: Phaser.Scene, private readonly box: DialogueBox) {
+    this.box.setHandlers({
+      onAdvance: () => this.advance(),
+      onBack: () => this.goBack(),
+      onSkip: () => this.skip(),
+      onSelectChoice: (index) => {
+        if (!this.isActive || !this.choosing) return;
+        this.choiceIndex = index;
+        this.selectChoice();
+      },
+    });
     scene.input.keyboard!.on('keydown', this.handleKeyDown, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       scene.input.keyboard!.off('keydown', this.handleKeyDown, this);
@@ -21,10 +32,15 @@ export class DialogueManager {
     return this.sequence !== undefined;
   }
 
-  start(sequence: DialogueSequence, onComplete?: () => void): void {
+  start(
+    sequence: DialogueSequence,
+    onComplete?: () => void,
+    onCancel?: () => void,
+  ): void {
     if (this.isActive) return;
     this.sequence = sequence;
     this.completion = onComplete;
+    this.cancellation = onCancel;
     this.lineIndex = 0;
     this.choiceIndex = 0;
     this.choosing = false;
@@ -38,13 +54,31 @@ export class DialogueManager {
       this.close(false);
       return;
     }
-    if (this.choosing) {
-      if (key === 'arrowup' || key === 'arrowleft') this.moveChoice(-1);
-      if (key === 'arrowdown' || key === 'arrowright') this.moveChoice(1);
-      if (key === 'e' || key === ' ') this.selectChoice();
+    if (key === 'backspace' || (!this.choosing && key === 'arrowleft')) {
+      this.goBack();
       return;
     }
-    if (key !== 'e' && key !== ' ') return;
+    if (key === 'x' || key === 'tab') {
+      event.preventDefault();
+      this.skip();
+      return;
+    }
+    if (this.choosing) {
+      if (key === 'arrowup' || key === 'arrowleft' || key === 'w' || key === 'z') {
+        this.moveChoice(-1);
+      }
+      if (key === 'arrowdown' || key === 'arrowright' || key === 's') {
+        this.moveChoice(1);
+      }
+      if (key === 'e' || key === ' ' || key === 'enter') this.selectChoice();
+      return;
+    }
+    if (key !== 'e' && key !== ' ' && key !== 'enter') return;
+    this.advance();
+  }
+
+  private advance(): void {
+    if (!this.isActive || this.choosing) return;
     if (this.box.isTyping) {
       this.box.finishTyping();
       return;
@@ -58,10 +92,39 @@ export class DialogueManager {
     }
     if (this.sequence?.choices?.length) {
       this.choosing = true;
+      this.box.setNavigationState(this.lineIndex > 0, false);
       this.box.showChoices(this.sequence.choices, this.choiceIndex);
       return;
     }
     this.close();
+  }
+
+  private goBack(): void {
+    if (!this.isActive) return;
+    if (this.choosing) {
+      this.choosing = false;
+      this.lineIndex = Math.max(0, (this.sequence?.lines.length ?? 1) - 1);
+      AudioManager.forGame(this.scene.game).playSfx(this.scene, 'ui');
+      this.showCurrentLine();
+      return;
+    }
+    if (this.lineIndex <= 0) return;
+    this.lineIndex -= 1;
+    AudioManager.forGame(this.scene.game).playSfx(this.scene, 'ui');
+    this.showCurrentLine();
+  }
+
+  private skip(): void {
+    if (!this.isActive || this.choosing) return;
+    AudioManager.forGame(this.scene.game).playSfx(this.scene, 'ui');
+    if (this.sequence?.choices?.length) {
+      this.lineIndex = this.sequence.lines.length;
+      this.choosing = true;
+      this.box.setNavigationState(this.lineIndex > 0, false);
+      this.box.showChoices(this.sequence.choices, this.choiceIndex);
+      return;
+    }
+    this.close(true);
   }
 
   private showCurrentLine(): void {
@@ -70,6 +133,7 @@ export class DialogueManager {
       this.close();
       return;
     }
+    this.box.setNavigationState(this.lineIndex > 0, true);
     this.box.showLine(line);
   }
 
@@ -84,6 +148,7 @@ export class DialogueManager {
     const choices = this.sequence?.choices;
     const choice: DialogueChoice | undefined = choices?.[this.choiceIndex];
     if (!choice) return;
+    AudioManager.forGame(this.scene.game).playSfx(this.scene, 'ui');
     choice.onSelect?.();
     if (choice.lines?.length) {
       this.sequence = { lines: choice.lines };
@@ -101,7 +166,10 @@ export class DialogueManager {
     this.choosing = false;
     this.box.hide();
     const completion = this.completion;
+    const cancellation = this.cancellation;
     this.completion = undefined;
+    this.cancellation = undefined;
     if (completed) completion?.();
+    else cancellation?.();
   }
 }

@@ -1,10 +1,13 @@
 import Phaser from 'phaser';
+import { getChapter } from '../content/chapters';
+import { AudioManager } from '../systems/AudioManager';
 import { QuestManager, type QuestSnapshot } from '../systems/QuestManager';
 import { CHRONICLE_THEME, drawChronicleFrame } from './theme';
 
 export class QuestJournal {
   private readonly root: Phaser.GameObjects.Container;
   private readonly veil: Phaser.GameObjects.Graphics;
+  private readonly blocker: Phaser.GameObjects.Rectangle;
   private readonly cover: Phaser.GameObjects.Graphics;
   private readonly pages: Phaser.GameObjects.Graphics;
   private readonly ornament: Phaser.GameObjects.Graphics;
@@ -17,6 +20,8 @@ export class QuestJournal {
   private readonly recordsHeading: Phaser.GameObjects.Text;
   private readonly records: Phaser.GameObjects.Text;
   private readonly hint: Phaser.GameObjects.Text;
+  private readonly closeButton: Phaser.GameObjects.Text;
+  private readonly pageTurnButton: Phaser.GameObjects.Text;
   private readonly toast: Phaser.GameObjects.Container;
   private readonly toastArt: Phaser.GameObjects.Graphics;
   private readonly toastText: Phaser.GameObjects.Text;
@@ -28,12 +33,17 @@ export class QuestJournal {
   private compact = false;
   private mobilePage = 0;
 
-  constructor(private readonly scene: Phaser.Scene, manager: QuestManager) {
+  constructor(
+    private readonly scene: Phaser.Scene,
+    manager: QuestManager,
+    private readonly chapterId = 1,
+  ) {
     this.root = scene.add.container(0, 0)
       .setScrollFactor(0)
       .setDepth(CHRONICLE_THEME.depth.journal)
       .setVisible(false);
     this.veil = scene.add.graphics();
+    this.blocker = scene.add.rectangle(0, 0, 100, 100, 0x000000, 0).setInteractive();
     this.cover = scene.add.graphics();
     this.pages = scene.add.graphics();
     this.ornament = scene.add.graphics();
@@ -98,8 +108,43 @@ export class QuestJournal {
       color: '#715b3d',
       letterSpacing: 0.4,
     });
+    this.closeButton = scene.add.text(0, 0, 'CLOSE  ✕', {
+      fontFamily: CHRONICLE_THEME.titleFont,
+      fontSize: '11px',
+      color: '#542735',
+      fontStyle: 'bold',
+      letterSpacing: 0.8,
+      padding: { x: 8, y: 4 },
+    })
+      .setOrigin(1, 0.5)
+      .setInteractive({ useHandCursor: true });
+    this.closeButton.on('pointerover', () => this.closeButton.setColor('#8c4357'));
+    this.closeButton.on('pointerout', () => this.closeButton.setColor('#542735'));
+    this.closeButton.on('pointerdown', () => {
+      AudioManager.forGame(this.scene.game).playSfx(this.scene, 'ui');
+      this.toggle(false);
+    });
+
+    this.pageTurnButton = scene.add.text(0, 0, 'TURN PAGE  →', {
+      fontFamily: CHRONICLE_THEME.titleFont,
+      fontSize: '10px',
+      color: '#542735',
+      fontStyle: 'bold',
+      letterSpacing: 0.8,
+      padding: { x: 6, y: 4 },
+    })
+      .setOrigin(0, 0.5)
+      .setInteractive({ useHandCursor: true })
+      .setVisible(false);
+    this.pageTurnButton.on('pointerdown', () => {
+      AudioManager.forGame(this.scene.game).playSfx(this.scene, 'ui');
+      this.mobilePage = this.mobilePage === 0 ? 1 : 0;
+      this.layout();
+    });
+
     this.root.add([
       this.veil,
+      this.blocker,
       this.cover,
       this.pages,
       this.ornament,
@@ -112,6 +157,8 @@ export class QuestJournal {
       this.recordsHeading,
       this.records,
       this.hint,
+      this.closeButton,
+      this.pageTurnButton,
     ]);
 
     this.toast = scene.add.container(0, 0)
@@ -145,8 +192,10 @@ export class QuestJournal {
     return this.visible;
   }
 
-  toggle(): void {
-    this.visible = !this.visible;
+  toggle(force?: boolean): void {
+    const next = force ?? !this.visible;
+    if (next === this.visible) return;
+    this.visible = next;
     this.scene.tweens.killTweensOf(this.root);
     if (this.visible) {
       this.layout();
@@ -174,8 +223,12 @@ export class QuestJournal {
   }
 
   private handlePageKey(event: KeyboardEvent): void {
-    if (!this.visible || !this.compact || event.repeat) return;
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    if (!this.visible || event.repeat) return;
+    if (event.key === 'Escape') {
+      this.toggle(false);
+      return;
+    }
+    if (this.compact && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       this.mobilePage = this.mobilePage === 0 ? 1 : 0;
       this.layout();
     }
@@ -211,6 +264,8 @@ export class QuestJournal {
 
     this.veil.clear();
     this.veil.fillStyle(0x09090c, 0.62).fillRect(0, 0, viewportWidth, viewportHeight);
+    this.blocker.setPosition(viewportWidth / 2, viewportHeight / 2)
+      .setSize(viewportWidth, viewportHeight);
     drawChronicleFrame(this.cover, x, y, width, height, colors.deepBurgundy, 1);
     this.pages.clear();
     this.pages.fillStyle(colors.parchment, 1).fillRect(x + 14, y + pageTop, pageWidth, pageHeight);
@@ -229,6 +284,11 @@ export class QuestJournal {
     this.root.setPosition(0, 0);
   }
 
+  private getObjectivesHeading(): string {
+    const chapter = getChapter(this.chapterId);
+    return chapter.id === 1 ? 'THE QUEEN’S CHARGE' : 'THE KNIGHT’S OATH';
+  }
+
   private layoutSpread(
     x: number,
     y: number,
@@ -238,6 +298,7 @@ export class QuestJournal {
     pageTop: number,
   ): void {
     const { colors } = CHRONICLE_THEME;
+    const chapter = getChapter(this.chapterId);
     const center = x + width / 2;
     const leftX = x + margin;
     const rightX = center + 22;
@@ -250,7 +311,8 @@ export class QuestJournal {
     this.pages.fillStyle(colors.parchmentLight, 0.8).fillRect(center - 1, y + 24, 1, height - 48);
 
     this.kicker.setPosition(leftX, pageY)
-      .setText('THE ROYAL CHRONICLE  ·  VOL. I');
+      .setFontSize('10px')
+      .setText(`THE ROYAL CHRONICLE  ·  CHAPTER ${chapter.roman}`);
     this.title.setPosition(leftX, pageY + 22)
       .setFontSize('25px')
       .setText(quest.title);
@@ -264,30 +326,36 @@ export class QuestJournal {
     const total = quest.objectives.length;
     const progressY = y + height - 82;
     this.progress.setPosition(leftX, progressY)
+      .setFontSize('11px')
       .setText(`${quest.completed ? 'OATH FULFILLED' : 'OATH PROGRESS'}   ${completed} / ${total}`);
     this.drawProgressBar(leftX, progressY + 20, pageWidth, completed, total);
     this.ornament.lineStyle(1, colors.mutedGold, 0.6);
     this.ornament.lineBetween(leftX, pageY + 49, leftX + pageWidth, pageY + 49);
 
     this.objectivesHeading.setPosition(rightX, pageY)
-      .setText('THE QUEEN’S CHARGE');
-    this.objectives.setPosition(rightX, pageY + 26)
-      .setFontSize('14px')
-      .setLineSpacing(9)
+      .setFontSize('11px')
+      .setText(this.getObjectivesHeading());
+    this.objectives.setPosition(rightX, pageY + 24)
+      .setFontSize('13px')
+      .setLineSpacing(6)
       .setWordWrapWidth(pageWidth)
       .setText(this.objectiveLines(quest));
 
-    const recordsY = pageY + 176;
+    const recordsY = Math.max(pageY + 176, pageY + 28 + this.objectives.height + 16);
     this.recordsHeading.setPosition(rightX, recordsY)
+      .setFontSize('11px')
       .setText('CHRONICLE NOTES');
-    this.records.setPosition(rightX, recordsY + 21)
+    this.records.setPosition(rightX, recordsY + 20)
       .setFontSize('13px')
       .setLineSpacing(4)
       .setWordWrapWidth(pageWidth)
       .setText(this.recordLines(quest));
 
-    this.hint.setPosition(x + width - margin - 150, y + height - 27)
-      .setText('J  ·  CLOSE CHRONICLE');
+    this.pageTurnButton.setVisible(false);
+    this.hint.setPosition(leftX, y + height - 27)
+      .setFontSize('10px')
+      .setText('J / ESC  ·  CLOSE CHRONICLE');
+    this.closeButton.setPosition(x + width - margin, y + height - 24);
   }
 
   private layoutCompact(
@@ -301,6 +369,7 @@ export class QuestJournal {
     const quest = this.snapshot;
     if (!quest) return;
     const { colors } = CHRONICLE_THEME;
+    const chapter = getChapter(this.chapterId);
     const leftX = x + margin;
     const pageY = y + pageTop + 15;
     const textWidth = width - margin * 2;
@@ -309,7 +378,7 @@ export class QuestJournal {
 
     this.kicker.setPosition(leftX, pageY)
       .setFontSize('9px')
-      .setText(`AURELION  ·  ${this.mobilePage === 0 ? 'QUEST 1 / 2' : 'DISCOVERIES 2 / 2'}`);
+      .setText(`CHAPTER ${chapter.roman}  ·  ${this.mobilePage === 0 ? 'OATH 1 / 2' : 'NOTES 2 / 2'}`);
     this.title.setPosition(leftX, pageY + 17)
       .setFontSize('18px')
       .setText(this.mobilePage === 0 ? quest.title : 'Story Discoveries');
@@ -319,10 +388,10 @@ export class QuestJournal {
     if (this.mobilePage === 0) {
       this.description.setPosition(leftX, pageY + 48)
         .setFontSize('11px')
-        .setLineSpacing(1)
+        .setLineSpacing(2)
         .setWordWrapWidth(textWidth)
         .setText(quest.description);
-      const progressY = pageY + 48 + this.description.height + 5;
+      const progressY = pageY + 48 + this.description.height + 6;
       this.progress.setPosition(leftX, progressY)
         .setFontSize('9px')
         .setText(`${quest.completed ? 'OATH FULFILLED' : 'OBJECTIVES'}   ${completed} / ${total}`);
@@ -330,10 +399,10 @@ export class QuestJournal {
       const headingY = progressY + 22;
       this.objectivesHeading.setPosition(leftX, headingY)
         .setFontSize('9px')
-        .setText('THE QUEEN’S CHARGE');
+        .setText(this.getObjectivesHeading());
       this.objectives.setPosition(leftX, headingY + 14)
-        .setFontSize(height < 260 ? '10px' : '12px')
-        .setLineSpacing(height < 260 ? 1 : 4)
+        .setFontSize(height < 320 ? '10px' : '11px')
+        .setLineSpacing(height < 320 ? 1 : 3)
         .setWordWrapWidth(textWidth)
         .setText(this.objectiveLines(quest));
       this.recordsHeading.setText('').setVisible(false);
@@ -357,9 +426,12 @@ export class QuestJournal {
       this.objectives.setText('').setVisible(false);
     }
 
-    this.hint.setPosition(leftX, y + height - 22)
-      .setFontSize('9px')
-      .setText('← / →  TURN PAGE     J  CLOSE');
+    this.hint.setPosition(-999, -999);
+    this.pageTurnButton
+      .setText(this.mobilePage === 0 ? 'NOTES  →' : '←  OATH')
+      .setPosition(leftX, y + height - 22)
+      .setVisible(true);
+    this.closeButton.setPosition(x + width - margin, y + height - 22);
   }
 
   private objectiveLines(quest: QuestSnapshot): string {

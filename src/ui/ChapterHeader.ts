@@ -30,7 +30,16 @@ export class ChapterHeader {
     });
     this.separator = scene.add.graphics();
     this.root.add([this.crest, this.lettering, this.chapter, this.location, this.separator]);
+
     this.render();
+    this.root.setAlpha(0);
+    scene.tweens.add({
+      targets: this.root,
+      alpha: 1,
+      duration: 280,
+      ease: 'Sine.Out',
+    });
+
     scene.scale.on(Phaser.Scale.Events.RESIZE, this.render, this);
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       scene.scale.off(Phaser.Scale.Events.RESIZE, this.render, this);
@@ -44,27 +53,36 @@ export class ChapterHeader {
     const crestHeight = compact ? 36 : 42;
     const x = 16;
     const y = 14;
-    this.crest.clear();
-    this.lettering.clear();
-    this.lettering.fillStyle(0x15141d, 0.82)
-      .fillRect(x - 7, y - 5, 222, crestHeight + 12);
-    this.lettering.lineStyle(1, CHRONICLE_THEME.colors.gold, 0.34)
-      .strokeRect(x - 7, y - 5, 222, crestHeight + 12);
-    drawRoyalCrest(this.crest, x, y, crestWidth, crestHeight);
-    const center = x + crestWidth / 2;
-    this.lettering.fillStyle(CHRONICLE_THEME.colors.paleGold);
-    this.lettering.fillRect(center - 6, y + 24, 12, 2);
-    this.lettering.fillRect(center - 1, y + 28, 2, 4);
+
     this.chapter.setPosition(x + crestWidth + 12, y + 4)
       .setFontSize(compact ? '9px' : '10px')
       .setText(`CHAPTER ${chapter.roman}`);
     this.location.setPosition(x + crestWidth + 12, y + 17)
       .setFontSize(compact ? '14px' : '17px')
       .setText(chapter.location);
+
+    const textWidth = Math.max(this.chapter.width, this.location.width);
+    const boxWidth = Math.max(compact ? 186 : 222, crestWidth + 30 + textWidth);
+
+    this.crest.clear();
+    this.lettering.clear();
+    this.lettering.fillStyle(0x15141d, 0.84)
+      .fillRect(x - 7, y - 5, boxWidth, crestHeight + 12);
+    this.lettering.lineStyle(1, CHRONICLE_THEME.colors.gold, 0.36)
+      .strokeRect(x - 7, y - 5, boxWidth, crestHeight + 12);
+
+    drawRoyalCrest(this.crest, x, y, crestWidth, crestHeight);
+
+    const center = x + crestWidth / 2;
+    this.lettering.fillStyle(CHRONICLE_THEME.colors.paleGold);
+    this.lettering.fillRect(center - 6, y + (compact ? 21 : 24), 12, 2);
+    this.lettering.fillRect(center - 1, y + (compact ? 25 : 28), 2, 4);
+
     this.separator.clear();
+    const lineEnd = x + boxWidth - 16;
     this.separator.lineStyle(1, CHRONICLE_THEME.colors.gold, 0.7);
-    this.separator.lineBetween(x + crestWidth + 12, y + crestHeight + 4, x + crestWidth + 144, y + crestHeight + 4);
+    this.separator.lineBetween(x + crestWidth + 12, y + crestHeight + 4, lineEnd, y + crestHeight + 4);
     this.separator.fillStyle(CHRONICLE_THEME.colors.paleGold);
-    this.separator.fillRect(x + crestWidth + 143, y + crestHeight + 2, 3, 3);
+    this.separator.fillRect(lineEnd - 1, y + crestHeight + 2, 3, 3);
   }
 }

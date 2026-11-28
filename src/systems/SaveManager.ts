@@ -1,7 +1,7 @@
 export type GameSave = {
   version: 1;
   chapter: number;
-  scene: 'Castle' | 'Forest';
+  scene: 'Castle' | 'Forest' | 'Chapter3Scene';
   playerCharacter?: 'queen' | 'knight';
   player: { x: number; y: number };
   completedObjectives: string[];
@@ -28,7 +28,7 @@ export class SaveManager {
       const save = JSON.parse(raw) as Partial<GameSave>;
       if (
         save.version !== 1 ||
-        (save.scene !== 'Castle' && save.scene !== 'Forest') ||
+        (save.scene !== 'Castle' && save.scene !== 'Forest' && save.scene !== 'Chapter3Scene') ||
         typeof save.chapter !== 'number' ||
         !save.player ||
         typeof save.player.x !== 'number' ||

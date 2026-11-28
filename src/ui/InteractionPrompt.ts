@@ -3,8 +3,10 @@ import { CHRONICLE_THEME, drawChronicleFrame } from './theme';
 
 export class InteractionPrompt {
   private readonly root: Phaser.GameObjects.Container;
+  private readonly bobContainer: Phaser.GameObjects.Container;
   private readonly label: Phaser.GameObjects.Text;
   private readonly background: Phaser.GameObjects.Graphics;
+  private bobTween?: Phaser.Tweens.Tween;
   private currentText = '';
   private hiding = false;
 
@@ -16,14 +18,23 @@ export class InteractionPrompt {
       color: '#e8dfce',
       letterSpacing: 0.3,
     }).setOrigin(0.5);
-    this.root = scene.add.container(0, 0, [this.background, this.label])
+    this.bobContainer = scene.add.container(0, 0, [this.background, this.label]);
+    this.root = scene.add.container(0, 0, [this.bobContainer])
       .setScrollFactor(0)
       .setDepth(CHRONICLE_THEME.depth.prompt)
       .setVisible(false);
+
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.bobTween?.stop();
+    });
   }
 
   show(x: number, y: number, action: string): void {
-    const text = `E  —  ${action}`;
+    const touchMode =
+      this.root.scene.sys.game.device.input.touch &&
+      this.root.scene.scale.width < 700;
+    const prefix = touchMode ? 'TAP' : 'E';
+    const text = `${prefix}  —  ${action}`;
     if (text !== this.currentText) {
       this.currentText = text;
       this.label.setText(text);
@@ -40,18 +51,22 @@ export class InteractionPrompt {
     }
 
     const camera = this.root.scene.cameras.main;
-    const viewportX = Phaser.Math.Clamp(x - camera.scrollX, 68, camera.width - 68);
+    const viewportX = Phaser.Math.Clamp(x - camera.scrollX, 76, camera.width - 76);
     const viewportY = Phaser.Math.Clamp(y - camera.scrollY - 48, 52, camera.height - 52);
     this.root.setPosition(viewportX, viewportY);
+
     if (this.root.visible) {
       if (this.hiding) {
         this.root.scene.tweens.killTweensOf(this.root);
         this.hiding = false;
         this.root.setAlpha(1).setScale(1);
+        this.startBob();
       }
       return;
     }
+
     this.root.scene.tweens.killTweensOf(this.root);
+    this.bobContainer.setY(0);
     this.root.setVisible(true).setAlpha(0).setScale(0.94);
     this.root.scene.tweens.add({
       targets: this.root,
@@ -64,13 +79,12 @@ export class InteractionPrompt {
     });
   }
 
-  private bobTween?: Phaser.Tweens.Tween;
-
   private startBob(): void {
     if (!this.root.visible || this.bobTween?.isPlaying()) return;
+    this.bobContainer.setY(0);
     this.bobTween = this.root.scene.tweens.add({
-      targets: this.root,
-      y: this.root.y - 3,
+      targets: this.bobContainer,
+      y: -3,
       duration: 750,
       yoyo: true,
       repeat: -1,
@@ -83,8 +97,8 @@ export class InteractionPrompt {
     this.root.scene.tweens.killTweensOf(this.root);
     this.bobTween?.stop();
     this.bobTween = undefined;
+    this.bobContainer.setY(0);
     this.hiding = true;
-    this.root.scene.tweens.killTweensOf(this.root);
     this.root.scene.tweens.add({
       targets: this.root,
       alpha: 0,
